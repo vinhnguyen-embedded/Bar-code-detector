@@ -1,79 +1,312 @@
-# python detect_barcode_opencv.py --image images/barcode_01.jpg
-
-# import the necessary packages
+import cv2
 import numpy as np
 import argparse
-import cv2
 
-# construct the argument parse and parse the arguments
-ap = argparse.ArgumentParser()
-ap.add_argument("-i", "--image", required = True, help = "path to the image file")
-ap.add_argument("--show", help = "option to show inner images", type=int)
 
-args = vars(ap.parse_args())
-show = args["show"]
+def order_barcode_points(box):
+    """
+    Sắp xếp 4 điểm theo thứ tự OpenCV BarcodeDetector yêu cầu:
 
-# load the image and convert it to grayscale
-image = cv2.imread(args["image"])
+    bottom-left
+    top-left
+    top-right
+    bottom-right
+    """
 
-#resize image
-image = cv2.resize(image,None,fx=0.7, fy=0.7, interpolation = cv2.INTER_CUBIC)
+    pts = np.array(box, dtype=np.float32).reshape(4, 2)
 
-#convert to grayscale
-gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    # Tổng x + y
+    s = pts.sum(axis=1)
 
-#calculate x & y gradient
-gradX = cv2.Sobel(gray, ddepth = cv2.CV_32F, dx = 1, dy = 0, ksize = -1)
-gradY = cv2.Sobel(gray, ddepth = cv2.CV_32F, dx = 0, dy = 1, ksize = -1)
+    # Hiệu y - x
+    diff = np.diff(pts, axis=1).reshape(-1)
 
-# subtract the y-gradient from the x-gradient
-gradient = cv2.subtract(gradX, gradY)
-gradient = cv2.convertScaleAbs(gradient)
-if show == 1:
-	cv2.imshow("gradient-sub",cv2.resize(gradient,None, fx=0.5, fy=0.5, interpolation = cv2.INTER_CUBIC))
+    top_left = pts[np.argmin(s)]
+    bottom_right = pts[np.argmax(s)]
 
-# blur the image
-blurred = cv2.blur(gradient, (3, 3))
+    top_right = pts[np.argmin(diff)]
+    bottom_left = pts[np.argmax(diff)]
 
-# threshold the image
-(_, thresh) = cv2.threshold(blurred, 225, 255, cv2.THRESH_BINARY)
+    return np.array(
+        [
+            bottom_left,
+            top_left,
+            top_right,
+            bottom_right
+        ],
+        dtype=np.float32
+    )
 
-if show == 1:
-	cv2.imshow("threshed",cv2.resize(thresh,None, fx=0.5, fy=0.5, interpolation = cv2.INTER_CUBIC))
 
-# construct a closing kernel and apply it to the thresholded image
-kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (21, 7))
-closed = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel)
+def detect_barcode(image):
 
-if show == 1:
-	cv2.imshow("morphology",cv2.resize(closed,None, fx=0.5, fy=0.5, interpolation = cv2.INTER_CUBIC))
+    # ==============================
+    # 1. Chuyển sang grayscale
+    # ==============================
 
-# perform a series of erosions and dilations
-closed = cv2.erode(closed, None, iterations = 4)
-closed = cv2.dilate(closed, None, iterations = 4)
+    gray = cv2.cvtColor(
+        image,
+        cv2.COLOR_BGR2GRAY
+    )
 
-if show == 1:
-	cv2.imshow("erode/dilate",cv2.resize(closed,None, fx=0.5, fy=0.5, interpolation = cv2.INTER_CUBIC))
+    # ==============================
+    # 2. Tìm gradient
+    # ==============================
 
-# find the contours in the thresholded image, then sort the contours
-# by their area, keeping only the largest one
-cnts,hierarchy = cv2.findContours(closed.copy(), cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)[-2:]
+    grad_x = cv2.Scharr(
+        gray,
+        cv2.CV_32F,
+        1,
+        0
+    )
 
-c = sorted(cnts, key = cv2.contourArea, reverse = True)[0]
-c1 = sorted(cnts, key = cv2.contourArea, reverse = True)[1]
+    grad_y = cv2.Scharr(
+        gray,
+        cv2.CV_32F,
+        0,
+        1
+    )
 
-# compute the rotated bounding box of the largest contour
-rect = cv2.minAreaRect(c)
-box = np.int0(cv2.boxPoints(rect))
-rect1 = cv2.minAreaRect(c1)
-box1 = np.int0(cv2.boxPoints(rect1))
+    gradient = cv2.subtract(
+        grad_x,
+        grad_y
+    )
 
-# draw a bounding box arounded the detected barcode and display the
-# image
-cv2.drawContours(image, [box], -1, (0, 255, 0), 3)
-cv2.drawContours(image, [box1], -1, (0, 255, 0), 3)
+    gradient = cv2.convertScaleAbs(
+        gradient
+    )
 
-image = cv2.resize(image, None, fx=0.5, fy=0.5, interpolation = cv2.INTER_CUBIC)
+    # ==============================
+    # 3. Blur
+    # ==============================
 
-cv2.imshow("Image", image)
-cv2.waitKey(0)
+    blurred = cv2.GaussianBlur(
+        gradient,
+        (5, 5),
+        0
+    )
+
+    # ==============================
+    # 4. Threshold
+    # ==============================
+
+    _, thresh = cv2.threshold(
+        blurred,
+        0,
+        255,
+        cv2.THRESH_BINARY + cv2.THRESH_OTSU
+    )
+
+    # ==============================
+    # 5. Morphology
+    # nối các vạch barcode
+    # ==============================
+
+    kernel = cv2.getStructuringElement(
+        cv2.MORPH_RECT,
+        (21, 7)
+    )
+
+    closed = cv2.morphologyEx(
+        thresh,
+        cv2.MORPH_CLOSE,
+        kernel
+    )
+
+    closed = cv2.erode(
+        closed,
+        None,
+        iterations=2
+    )
+
+    closed = cv2.dilate(
+        closed,
+        None,
+        iterations=2
+    )
+
+    # ==============================
+    # 6. Tìm contour
+    # ==============================
+
+    contours, _ = cv2.findContours(
+        closed,
+        cv2.RETR_EXTERNAL,
+        cv2.CHAIN_APPROX_SIMPLE
+    )
+
+    if len(contours) == 0:
+        return None, {
+            "gray": gray,
+            "gradient": gradient,
+            "threshold": thresh,
+            "morphology": closed
+        }
+
+    # ==============================
+    # 7. Lấy contour lớn nhất
+    # ==============================
+
+    barcode_contour = max(
+        contours,
+        key=cv2.contourArea
+    )
+
+    area = cv2.contourArea(
+        barcode_contour
+    )
+
+    if area < 100:
+        return None, {
+            "gray": gray,
+            "gradient": gradient,
+            "threshold": thresh,
+            "morphology": closed
+        }
+
+    # ==============================
+    # 8. Bounding box xoay
+    # ==============================
+
+    rect = cv2.minAreaRect(
+        barcode_contour
+    )
+
+    center, size, angle = rect
+
+    width, height = size
+
+    # Nới bounding box ra một chút
+    # để decoder không bị mất mép barcode
+    width *= 1.15
+    height *= 1.30
+
+    expanded_rect = (
+        center,
+        (width, height),
+        angle
+    )
+
+    box = cv2.boxPoints(
+        expanded_rect
+    )
+
+    # ==============================
+    # 9. Không cho tọa độ vượt khỏi ảnh
+    # ==============================
+
+    h, w = image.shape[:2]
+
+    box[:, 0] = np.clip(
+        box[:, 0],
+        0,
+        w - 1
+    )
+
+    box[:, 1] = np.clip(
+        box[:, 1],
+        0,
+        h - 1
+    )
+
+    # Sắp xếp điểm để decoder dùng được
+    box = order_barcode_points(box)
+
+    debug_images = {
+        "gray": gray,
+        "gradient": gradient,
+        "threshold": thresh,
+        "morphology": closed
+    }
+
+    return box, debug_images
+
+
+def main():
+
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "-i",
+        "--image",
+        required=True,
+        help="Path to barcode image"
+    )
+
+    parser.add_argument(
+        "--show",
+        action="store_true",
+        help="Show processing steps"
+    )
+
+    args = parser.parse_args()
+
+    # Đọc ảnh
+    image = cv2.imread(
+        args.image
+    )
+
+    if image is None:
+        print(
+            f"ERROR: Cannot open image: {args.image}"
+        )
+        return
+
+    # Detect
+    box, debug = detect_barcode(
+        image
+    )
+
+    if box is None:
+
+        print("Barcode not detected.")
+
+    else:
+
+        print("Barcode detected.")
+
+        draw_box = box.astype(
+            np.int32
+        )
+
+        cv2.drawContours(
+            image,
+            [draw_box],
+            -1,
+            (0, 255, 0),
+            3
+        )
+
+    cv2.imshow(
+        "Barcode Detection",
+        image
+    )
+
+    if args.show:
+
+        cv2.imshow(
+            "1 - Gray",
+            debug["gray"]
+        )
+
+        cv2.imshow(
+            "2 - Gradient",
+            debug["gradient"]
+        )
+
+        cv2.imshow(
+            "3 - Threshold",
+            debug["threshold"]
+        )
+
+        cv2.imshow(
+            "4 - Morphology",
+            debug["morphology"]
+        )
+
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()
