@@ -3,11 +3,11 @@ from pathlib import Path
 
 
 # =========================================================
-# ĐƯỜNG DẪN DATABASE
+# DATABASE PATH
 # =========================================================
 
 # src/database.py
-# parent       -> src/
+# parent        -> src/
 # parent.parent -> thư mục gốc project
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -16,7 +16,7 @@ DB_PATH = DATA_DIR / "database.db"
 
 
 # =========================================================
-# KẾT NỐI DATABASE
+# CONNECT DATABASE
 # =========================================================
 
 def connect_db():
@@ -31,19 +31,21 @@ def connect_db():
 
     conn = sqlite3.connect(DB_PATH)
 
-    # Cho phép lấy dữ liệu theo tên cột
+    # Cho phép truy cập dữ liệu theo tên cột:
+    # product["name"]
+    # thay vì product[1]
     conn.row_factory = sqlite3.Row
 
     return conn
 
 
 # =========================================================
-# TẠO BẢNG
+# INITIALIZE DATABASE
 # =========================================================
 
 def init_db():
     """
-    Tạo bảng products nếu bảng chưa tồn tại.
+    Tạo bảng products nếu chưa tồn tại.
     """
 
     conn = connect_db()
@@ -64,15 +66,15 @@ def init_db():
 
 
 # =========================================================
-# DỮ LIỆU MẪU
+# SEED DATA
 # =========================================================
 
 def seed_data():
     """
-    Thêm 6 sản phẩm mẫu vào database.
+    Thêm 6 sản phẩm mẫu ban đầu.
 
-    Barcode và tên sản phẩm là dữ liệu thực tế dùng để test.
-    Giá và hạn sử dụng hiện tại là dữ liệu giả định.
+    INSERT OR IGNORE:
+    nếu barcode đã tồn tại thì không thêm lại.
     """
 
     products = [
@@ -144,18 +146,61 @@ def seed_data():
 
 
 # =========================================================
-# TÌM SẢN PHẨM THEO BARCODE
+# CREATE - ADD PRODUCT
+# =========================================================
+
+def add_product(barcode, name, category, price, expiry_date):
+    """
+    Thêm một sản phẩm mới.
+
+    Return:
+        True  -> thêm thành công
+        False -> barcode đã tồn tại
+    """
+
+    conn = connect_db()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            INSERT INTO products (
+                barcode,
+                name,
+                category,
+                price,
+                expiry_date
+            )
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            barcode,
+            name,
+            category,
+            price,
+            expiry_date
+        ))
+
+        conn.commit()
+        return True
+
+    except sqlite3.IntegrityError:
+        # Thường xảy ra khi barcode bị trùng
+        return False
+
+    finally:
+        conn.close()
+
+
+# =========================================================
+# READ - FIND PRODUCT BY BARCODE
 # =========================================================
 
 def get_product_by_barcode(barcode):
     """
-    Tìm sản phẩm theo barcode.
+    Tìm một sản phẩm theo barcode.
 
-    Nếu tìm thấy:
-        trả về thông tin sản phẩm.
-
-    Nếu không tìm thấy:
-        trả về None.
+    Return:
+        sqlite3.Row -> nếu tìm thấy
+        None        -> nếu không tìm thấy
     """
 
     conn = connect_db()
@@ -180,16 +225,130 @@ def get_product_by_barcode(barcode):
 
 
 # =========================================================
-# HIỂN THỊ THÔNG TIN SẢN PHẨM
+# READ - GET ALL PRODUCTS
+# =========================================================
+
+def get_all_products():
+    """
+    Lấy toàn bộ sản phẩm trong database.
+
+    Return:
+        list[sqlite3.Row]
+    """
+
+    conn = connect_db()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT
+            barcode,
+            name,
+            category,
+            price,
+            expiry_date
+        FROM products
+        ORDER BY name
+    """)
+
+    products = cursor.fetchall()
+
+    conn.close()
+
+    return products
+
+
+# =========================================================
+# UPDATE PRODUCT
+# =========================================================
+
+def update_product(
+    barcode,
+    name,
+    category,
+    price,
+    expiry_date
+):
+    """
+    Cập nhật thông tin sản phẩm dựa trên barcode.
+
+    Barcode được dùng làm ID nên hiện tại không thay đổi barcode.
+
+    Return:
+        True  -> tìm thấy và cập nhật
+        False -> không tìm thấy barcode
+    """
+
+    conn = connect_db()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        UPDATE products
+        SET
+            name = ?,
+            category = ?,
+            price = ?,
+            expiry_date = ?
+        WHERE barcode = ?
+    """, (
+        name,
+        category,
+        price,
+        expiry_date,
+        barcode
+    ))
+
+    conn.commit()
+
+    updated = cursor.rowcount > 0
+
+    conn.close()
+
+    return updated
+
+
+# =========================================================
+# DELETE PRODUCT
+# =========================================================
+
+def delete_product(barcode):
+    """
+    Xóa sản phẩm dựa trên barcode.
+
+    Return:
+        True  -> tìm thấy và xóa
+        False -> không tìm thấy barcode
+    """
+
+    conn = connect_db()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        DELETE FROM products
+        WHERE barcode = ?
+    """, (barcode,))
+
+    conn.commit()
+
+    deleted = cursor.rowcount > 0
+
+    conn.close()
+
+    return deleted
+
+
+# =========================================================
+# PRINT ONE PRODUCT
 # =========================================================
 
 def print_product(product):
     """
-    In thông tin sản phẩm ra terminal.
+    In thông tin một sản phẩm ra terminal.
     """
 
     if product is None:
-        print("Product not found.")
+        print("-------------------------------")
+        print("PRODUCT NOT FOUND")
+        print("-------------------------------")
         return
 
     print("-------------------------------")
@@ -206,26 +365,58 @@ def print_product(product):
 
 
 # =========================================================
-# TEST DATABASE ĐỘC LẬP
+# PRINT ALL PRODUCTS
+# =========================================================
+
+def print_all_products():
+    """
+    In toàn bộ database ra terminal.
+    """
+
+    products = get_all_products()
+
+    if not products:
+        print("Database is empty.")
+        return
+
+    print("=" * 90)
+    print(
+        f"{'BARCODE':<15}"
+        f"{'NAME':<30}"
+        f"{'CATEGORY':<18}"
+        f"{'PRICE':<12}"
+        f"{'EXPIRY DATE':<15}"
+    )
+    print("=" * 90)
+
+    for product in products:
+
+        print(
+            f"{product['barcode']:<15}"
+            f"{product['name']:<30}"
+            f"{product['category']:<18}"
+            f"{product['price']:<12}"
+            f"{product['expiry_date']:<15}"
+        )
+
+    print("=" * 90)
+
+
+# =========================================================
+# DATABASE TEST
 # =========================================================
 
 if __name__ == "__main__":
 
-    # Tạo bảng
+    # Tạo database + table
     init_db()
 
-    # Thêm dữ liệu mẫu
+    # Thêm dữ liệu ban đầu
     seed_data()
 
     print("Database initialized successfully.")
     print(f"Database path: {DB_PATH}")
     print()
 
-    # Test bằng barcode có trong database
-    test_barcode = "8936017367169"
-
-    print(f"Searching barcode: {test_barcode}")
-
-    product = get_product_by_barcode(test_barcode)
-
-    print_product(product)
+    # Hiển thị toàn bộ dữ liệu
+    print_all_products()

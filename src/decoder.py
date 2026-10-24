@@ -1,29 +1,22 @@
 import cv2
 import numpy as np
-import argparse
-
-from detector import detect_barcode
-
-
 def extract_barcode(image, box):
     """
-    Cắt và làm thẳng barcode dựa trên
-    bounding box lấy từ detector.
-    """
+    Cắt và làm thẳng vùng barcode dựa trên bounding box.
 
-    # box đang theo thứ tự:
-    #
-    # 0 bottom-left
-    # 1 top-left
-    # 2 top-right
-    # 3 bottom-right
+    box có thứ tự:
+        0: bottom-left
+        1: top-left
+        2: top-right
+        3: bottom-right
+    """
 
     bottom_left = box[0]
     top_left = box[1]
     top_right = box[2]
     bottom_right = box[3]
 
-    # Chuyển sang thứ tự dùng cho perspective transform
+    # Thứ tự điểm dùng cho perspective transform
     src = np.array(
         [
             top_left,
@@ -34,7 +27,7 @@ def extract_barcode(image, box):
         dtype=np.float32
     )
 
-    # Tính chiều rộng
+    # Tính chiều rộng barcode
     width_top = np.linalg.norm(
         top_right - top_left
     )
@@ -47,7 +40,7 @@ def extract_barcode(image, box):
         max(width_top, width_bottom)
     )
 
-    # Tính chiều cao
+    # Tính chiều cao barcode
     height_left = np.linalg.norm(
         bottom_left - top_left
     )
@@ -63,6 +56,7 @@ def extract_barcode(image, box):
     if width <= 0 or height <= 0:
         return None
 
+    # Vị trí đích sau khi làm thẳng
     dst = np.array(
         [
             [0, 0],
@@ -73,11 +67,13 @@ def extract_barcode(image, box):
         dtype=np.float32
     )
 
+    # Ma trận biến đổi phối cảnh
     matrix = cv2.getPerspectiveTransform(
         src,
         dst
     )
 
+    # Làm thẳng barcode
     warped = cv2.warpPerspective(
         image,
         matrix,
@@ -88,15 +84,22 @@ def extract_barcode(image, box):
 
 
 def decode_barcode(image, box):
+    """
+    Decode barcode dựa trên bounding box
+    đã được detector tìm ra.
+
+    Return:
+        data
+        barcode_type
+        barcode_crop
+    """
 
     detector = cv2.barcode.BarcodeDetector()
 
-    # ============================================
-    # CÁCH 1
-    #
-    # Decode trực tiếp bounding box do
-    # detect_barcode_opencv.py tìm ra
-    # ============================================
+    # =====================================================
+    # CÁCH 1:
+    # Decode trực tiếp từ bounding box của detector
+    # =====================================================
 
     points = np.array(
         [box],
@@ -119,16 +122,12 @@ def decode_barcode(image, box):
             if data:
                 return data, barcode_type, None
 
-    # ============================================
-    # CÁCH 2 - fallback
+    # =====================================================
+    # CÁCH 2 - FALLBACK:
     #
     # Nếu decode trực tiếp thất bại:
-    #
-    # cắt riêng barcode
-    # → làm thẳng
-    # → phóng lớn
-    # → decode lại
-    # ============================================
+    # crop → làm thẳng → thêm viền → phóng lớn → decode lại
+    # =====================================================
 
     barcode_crop = extract_barcode(
         image,
@@ -138,7 +137,7 @@ def decode_barcode(image, box):
     if barcode_crop is None:
         return None, None, None
 
-    # Thêm vùng trắng xung quanh
+    # Thêm vùng trắng xung quanh barcode
     barcode_crop = cv2.copyMakeBorder(
         barcode_crop,
         30,
@@ -149,7 +148,7 @@ def decode_barcode(image, box):
         value=(255, 255, 255)
     )
 
-    # Phóng lớn để decoder đọc dễ hơn
+    # Phóng lớn để decoder dễ đọc hơn
     barcode_crop = cv2.resize(
         barcode_crop,
         None,
@@ -173,136 +172,5 @@ def decode_barcode(image, box):
             if data:
                 return data, barcode_type, barcode_crop
 
+    # Detect được nhưng decode thất bại
     return None, None, barcode_crop
-
-
-def main():
-
-    parser = argparse.ArgumentParser()
-
-    parser.add_argument(
-        "-i",
-        "--image",
-        required=True,
-        help="Path to barcode image"
-    )
-
-    args = parser.parse_args()
-
-    # ==============================
-    # 1. Đọc ảnh
-    # ==============================
-
-    image = cv2.imread(
-        args.image
-    )
-
-    if image is None:
-
-        print(
-            f"ERROR: Cannot open image: {args.image}"
-        )
-
-        return
-
-    # ==============================
-    # 2. GỌI FILE DETECTOR
-    # ==============================
-
-    box, _ = detect_barcode(
-        image
-    )
-
-    if box is None:
-
-        print("Detection: FAILED")
-        print("Barcode was not found.")
-
-        return
-
-    print("Detection: OK")
-
-    # ==============================
-    # 3. DECODE
-    # ==============================
-
-    data, barcode_type, crop = \
-        decode_barcode(
-            image,
-            box
-        )
-
-    draw_box = box.astype(
-        np.int32
-    )
-
-    cv2.drawContours(
-        image,
-        [draw_box],
-        -1,
-        (0, 255, 0),
-        3
-    )
-
-    # ==============================
-    # 4. Kết quả
-    # ==============================
-
-    if data is not None:
-
-        print("Decode: OK")
-        print("---------------------")
-        print(f"Type : {barcode_type}")
-        print(f"Data : {data}")
-        print("---------------------")
-
-        top_left = box[1]
-
-        text_position = (
-            int(top_left[0]),
-            max(
-                20,
-                int(top_left[1]) - 10
-            )
-        )
-
-        cv2.putText(
-            image,
-            f"{barcode_type}: {data}",
-            text_position,
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.6,
-            (0, 255, 0),
-            2
-        )
-
-    else:
-
-        print("Decode: FAILED")
-        print(
-            "Barcode region was detected, "
-            "but its data could not be decoded."
-        )
-
-    # ==============================
-    # 5. Hiển thị
-    # ==============================
-
-    cv2.imshow(
-        "Barcode Result",
-        image
-    )
-
-    if crop is not None:
-
-        cv2.imshow(
-            "Barcode Crop Sent To Decoder",
-            crop
-        )
-
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
-
-
-if __name__ == "__main__":
-    main()
