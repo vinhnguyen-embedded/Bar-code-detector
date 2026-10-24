@@ -1,7 +1,8 @@
 IMAGE := $(word 2,$(MAKECMDGOALS))
 
 .PHONY: test database viewdb
-
+run:
+	@py src\main.py
 test:
 	@if "$(IMAGE)"=="" (echo Usage: make test image_name.png & exit /b 1)
 	@py src\main.py --image imgs\$(IMAGE)
