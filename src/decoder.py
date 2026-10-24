@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import argparse
 
-from detect_barcode_opencv import detect_barcode
+from detector import detect_barcode
 
 
 def extract_barcode(image, box):
