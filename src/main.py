@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -19,32 +20,63 @@ from database import (
 
 
 # =========================================================
-# XỬ LÝ ẢNH BARCODE
+# PROJECT PATH
+# =========================================================
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+LOGO_PATH = BASE_DIR / "assets" / "hcmut_logo.jpg"
+
+
+# =========================================================
+# COLORS
+# =========================================================
+
+BG = "#F3F6FA"
+
+SIDEBAR = "#172B4D"
+SIDEBAR_HOVER = "#223B66"
+
+PRIMARY = "#2563EB"
+PRIMARY_HOVER = "#1D4ED8"
+
+WHITE = "#FFFFFF"
+
+TEXT = "#1F2937"
+MUTED = "#6B7280"
+
+DANGER = "#DC2626"
+
+BORDER = "#D9E0E8"
+
+
+# =========================================================
+# BARCODE PROCESSING
 # =========================================================
 
 def process_barcode_image(image_path):
-    """
-    Đọc ảnh
-    -> detect barcode
-    -> decode barcode
-    -> vẽ bounding box
-
-    Return:
-        barcode_data
-        barcode_type
-        result_image
-        error_message
-    """
 
     image = cv2.imread(image_path)
 
     if image is None:
-        return None, None, None, "Cannot open image."
 
-    # Detect barcode
-    box, _ = detect_barcode(image)
+        return (
+            None,
+            None,
+            None,
+            "Cannot open image."
+        )
+
+    # =====================================================
+    # DETECT
+    # =====================================================
+
+    box, _ = detect_barcode(
+        image
+    )
 
     if box is None:
+
         return (
             None,
             None,
@@ -52,14 +84,22 @@ def process_barcode_image(image_path):
             "Barcode was not detected."
         )
 
-    # Decode barcode
+    # =====================================================
+    # DECODE
+    # =====================================================
+
     data, barcode_type, _ = decode_barcode(
         image,
         box
     )
 
-    # Vẽ bounding box
-    draw_box = box.astype(np.int32)
+    # =====================================================
+    # DRAW BOUNDING BOX
+    # =====================================================
+
+    draw_box = box.astype(
+        np.int32
+    )
 
     cv2.drawContours(
         image,
@@ -70,6 +110,7 @@ def process_barcode_image(image_path):
     )
 
     if data is None:
+
         return (
             None,
             None,
@@ -77,7 +118,10 @@ def process_barcode_image(image_path):
             "Barcode was detected but could not be decoded."
         )
 
-    # Ghi barcode lên ảnh
+    # =====================================================
+    # WRITE BARCODE ON IMAGE
+    # =====================================================
+
     top_left = box[1]
 
     text_position = (
@@ -98,7 +142,12 @@ def process_barcode_image(image_path):
         2
     )
 
-    return data, barcode_type, image, None
+    return (
+        data,
+        barcode_type,
+        image,
+        None
+    )
 
 
 # =========================================================
@@ -106,6 +155,10 @@ def process_barcode_image(image_path):
 # =========================================================
 
 class BarcodeApp(tk.Tk):
+
+    # =====================================================
+    # INITIALIZE
+    # =====================================================
 
     def __init__(self):
 
@@ -116,79 +169,376 @@ class BarcodeApp(tk.Tk):
         )
 
         self.geometry(
-            "1050x720"
+            "1200x760"
         )
 
         self.minsize(
-            900,
-            600
+            1050,
+            650
         )
+
+        self.configure(
+            bg=BG
+        )
+
+        # Database
+        init_db()
 
         # Giữ reference ảnh Tkinter
         self.current_photo = None
 
-        # Khởi tạo database
-        init_db()
+        # Style
+        self.setup_styles()
 
-        # Frame chính
-        self.content = tk.Frame(
+        # =================================================
+        # SIDEBAR
+        # =================================================
+
+        self.sidebar = tk.Frame(
             self,
-            padx=25,
-            pady=25
+            bg=SIDEBAR,
+            width=230
         )
 
-        self.content.pack(
+        self.sidebar.pack(
+            side="left",
+            fill="y"
+        )
+
+        self.sidebar.pack_propagate(
+            False
+        )
+
+        # =================================================
+        # MAIN AREA
+        # =================================================
+
+        self.main_area = tk.Frame(
+            self,
+            bg=BG
+        )
+
+        self.main_area.pack(
+            side="right",
             fill="both",
             expand=True
         )
 
-        # Màn hình đầu
+        self.build_sidebar()
+
         self.show_home()
 
 
     # =====================================================
-    # XÓA NỘI DUNG FRAME HIỆN TẠI
+    # STYLE
     # =====================================================
 
-    def clear_content(self):
+    def setup_styles(self):
 
-        for widget in self.content.winfo_children():
+        style = ttk.Style()
+
+        style.theme_use(
+            "clam"
+        )
+
+        style.configure(
+            "Treeview",
+            background=WHITE,
+            foreground=TEXT,
+            rowheight=32,
+            fieldbackground=WHITE,
+            borderwidth=0,
+            font=("Arial", 10)
+        )
+
+        style.configure(
+            "Treeview.Heading",
+            background="#E8EEF7",
+            foreground=TEXT,
+            font=("Arial", 10, "bold"),
+            relief="flat"
+        )
+
+        style.map(
+            "Treeview",
+            background=[
+                (
+                    "selected",
+                    "#DBEAFE"
+                )
+            ],
+            foreground=[
+                (
+                    "selected",
+                    TEXT
+                )
+            ]
+        )
+
+
+    # =====================================================
+    # SIDEBAR
+    # =====================================================
+
+    def build_sidebar(self):
+
+        # Logo text
+        logo_frame = tk.Frame(
+            self.sidebar,
+            bg=SIDEBAR
+        )
+
+        logo_frame.pack(
+            fill="x",
+            pady=(30, 35)
+        )
+
+        tk.Label(
+            logo_frame,
+            text="BARCODE",
+            bg=SIDEBAR,
+            fg=WHITE,
+            font=("Arial", 20, "bold")
+        ).pack()
+
+        tk.Label(
+            logo_frame,
+            text="Product Management",
+            bg=SIDEBAR,
+            fg="#CBD5E1",
+            font=("Arial", 10)
+        ).pack(
+            pady=(4, 0)
+        )
+
+        # Menu
+        self.create_sidebar_button(
+            "Home",
+            self.show_home
+        )
+
+        self.create_sidebar_button(
+            "Scan Product",
+            self.show_scan
+        )
+
+        self.create_sidebar_button(
+            "Add Product",
+            self.show_add
+        )
+
+        self.create_sidebar_button(
+            "Update Product",
+            self.show_update
+        )
+
+        self.create_sidebar_button(
+            "Delete Product",
+            self.show_delete
+        )
+
+        self.create_sidebar_button(
+            "Product List",
+            self.show_product_list
+        )
+
+        # Khoảng trống
+        tk.Frame(
+            self.sidebar,
+            bg=SIDEBAR
+        ).pack(
+            fill="both",
+            expand=True
+        )
+
+        # Footer
+        tk.Label(
+            self.sidebar,
+            text="Barcode System v1.0",
+            bg=SIDEBAR,
+            fg="#94A3B8",
+            font=("Arial", 9)
+        ).pack(
+            pady=20
+        )
+
+
+    # =====================================================
+    # SIDEBAR BUTTON
+    # =====================================================
+
+    def create_sidebar_button(
+        self,
+        text,
+        command
+    ):
+
+        button = tk.Button(
+            self.sidebar,
+            text=text,
+            command=command,
+            bg=SIDEBAR,
+            fg=WHITE,
+            activebackground=SIDEBAR_HOVER,
+            activeforeground=WHITE,
+            relief="flat",
+            borderwidth=0,
+            anchor="w",
+            padx=30,
+            pady=14,
+            font=("Arial", 11),
+            cursor="hand2"
+        )
+
+        button.pack(
+            fill="x"
+        )
+
+        # Hover
+        button.bind(
+            "<Enter>",
+            lambda e:
+            button.config(
+                bg=SIDEBAR_HOVER
+            )
+        )
+
+        button.bind(
+            "<Leave>",
+            lambda e:
+            button.config(
+                bg=SIDEBAR
+            )
+        )
+
+
+    # =====================================================
+    # CLEAR MAIN AREA
+    # =====================================================
+
+    def clear_main(self):
+
+        for widget in self.main_area.winfo_children():
             widget.destroy()
 
         self.current_photo = None
 
 
     # =====================================================
-    # TITLE
+    # CREATE PAGE
     # =====================================================
 
-    def create_title(self, text):
+    def create_page(
+        self,
+        title,
+        subtitle=""
+    ):
 
-        title = tk.Label(
-            self.content,
-            text=text,
-            font=("Arial", 22, "bold")
+        self.clear_main()
+
+        wrapper = tk.Frame(
+            self.main_area,
+            bg=BG,
+            padx=35,
+            pady=30
         )
 
-        title.pack(
-            pady=(0, 25)
+        wrapper.pack(
+            fill="both",
+            expand=True
         )
 
-
-    # =====================================================
-    # BACK BUTTON
-    # =====================================================
-
-    def create_back_button(self):
-
-        tk.Button(
-            self.content,
-            text="← Back",
-            width=12,
-            command=self.show_home
+        # Page title
+        tk.Label(
+            wrapper,
+            text=title,
+            bg=BG,
+            fg=TEXT,
+            font=("Arial", 24, "bold")
         ).pack(
-            anchor="w",
-            pady=(0, 15)
+            anchor="w"
+        )
+
+        # Subtitle
+        if subtitle:
+
+            tk.Label(
+                wrapper,
+                text=subtitle,
+                bg=BG,
+                fg=MUTED,
+                font=("Arial", 11)
+            ).pack(
+                anchor="w",
+                pady=(5, 20)
+            )
+
+        return wrapper
+
+
+    # =====================================================
+    # CREATE CARD
+    # =====================================================
+
+    def create_card(
+        self,
+        parent
+    ):
+
+        card = tk.Frame(
+            parent,
+            bg=WHITE,
+            highlightbackground=BORDER,
+            highlightthickness=1,
+            padx=25,
+            pady=25
+        )
+
+        card.pack(
+            fill="both",
+            expand=True,
+            pady=15
+        )
+
+        return card
+
+
+    # =====================================================
+    # PRIMARY BUTTON
+    # =====================================================
+
+    def create_primary_button(
+        self,
+        parent,
+        text,
+        command,
+        danger=False
+    ):
+
+        if danger:
+
+            bg = DANGER
+            active = "#B91C1C"
+
+        else:
+
+            bg = PRIMARY
+            active = PRIMARY_HOVER
+
+        return tk.Button(
+            parent,
+            text=text,
+            command=command,
+            bg=bg,
+            fg=WHITE,
+            activebackground=active,
+            activeforeground=WHITE,
+            relief="flat",
+            borderwidth=0,
+            padx=22,
+            pady=11,
+            font=("Arial", 10, "bold"),
+            cursor="hand2"
         )
 
 
@@ -205,51 +555,55 @@ class BarcodeApp(tk.Tk):
         readonly=False
     ):
 
-        label = tk.Label(
+        tk.Label(
             parent,
             text=label_text,
-            width=15,
-            anchor="w",
-            font=("Arial", 11)
-        )
-
-        label.grid(
+            bg=WHITE,
+            fg=TEXT,
+            font=("Arial", 10, "bold"),
+            anchor="w"
+        ).grid(
             row=row,
             column=0,
-            padx=10,
-            pady=8
+            sticky="w",
+            padx=(0, 20),
+            pady=10
         )
 
         entry = tk.Entry(
             parent,
             textvariable=variable,
-            width=35,
-            font=("Arial", 11)
+            width=38,
+            font=("Arial", 11),
+            relief="solid",
+            borderwidth=1
         )
 
         if readonly:
-            entry.config(
-                state="readonly"
+
+            entry.configure(
+                state="readonly",
+                readonlybackground="#F8FAFC"
             )
 
         entry.grid(
             row=row,
             column=1,
-            padx=10,
-            pady=8
+            pady=10,
+            ipady=7
         )
 
 
     # =====================================================
-    # HIỂN THỊ ẢNH OPENCV TRONG TKINTER
+    # SHOW OPENCV IMAGE
     # =====================================================
 
     def show_cv_image(
         self,
         image,
         parent,
-        max_width=500,
-        max_height=350
+        max_width=420,
+        max_height=420
     ):
 
         if image is None:
@@ -273,7 +627,10 @@ class BarcodeApp(tk.Tk):
 
         resized = cv2.resize(
             image,
-            (new_width, new_height)
+            (
+                new_width,
+                new_height
+            )
         )
 
         success, encoded = cv2.imencode(
@@ -296,72 +653,162 @@ class BarcodeApp(tk.Tk):
 
         tk.Label(
             parent,
-            image=photo
+            image=photo,
+            bg="#F8FAFC"
         ).pack(
-            pady=15
+            pady=10
         )
 
 
     # =====================================================
-    # HOME SCREEN
+    # HOME PAGE
     # =====================================================
 
     def show_home(self):
 
-        self.clear_content()
+        page = self.create_page(
+            "Dashboard",
+            "Barcode Detection & Product Management System"
+        )
 
-        self.create_title(
-            "BARCODE PRODUCT MANAGEMENT"
+        card = self.create_card(
+            page
+        )
+
+        # =================================================
+        # LOGO HCMUT
+        # =================================================
+
+        logo = cv2.imread(
+            str(LOGO_PATH)
+        )
+
+        if logo is not None:
+
+            self.show_cv_image(
+                logo,
+                card,
+                max_width=120,
+                max_height=120
+            )
+
+        # =================================================
+        # PROJECT TITLE
+        # =================================================
+
+        tk.Label(
+            card,
+            text="BARCODE DETECTION SYSTEM",
+            bg=WHITE,
+            fg=TEXT,
+            font=("Arial", 20, "bold")
+        ).pack(
+            pady=(3, 3)
         )
 
         tk.Label(
-            self.content,
-            text="Choose a function",
-            font=("Arial", 13)
+            card,
+            text="GROUP 06",
+            bg=WHITE,
+            fg=PRIMARY,
+            font=("Arial", 12, "bold")
         ).pack(
-            pady=(0, 25)
+            pady=(0, 15)
         )
 
-        button_frame = tk.Frame(
-            self.content
+        # =================================================
+        # PROJECT DESCRIPTION
+        # =================================================
+
+        description_frame = tk.Frame(
+            card,
+            bg="#F8FAFC",
+            padx=25,
+            pady=15
         )
 
-        button_frame.pack()
+        description_frame.pack(
+            fill="x",
+            padx=60,
+            pady=(0, 15)
+        )
 
-        buttons = [
-            (
-                "Scan Product",
-                self.show_scan
-            ),
-            (
-                "Add Product",
-                self.show_add
-            ),
-            (
-                "Update Product",
-                self.show_update
-            ),
-            (
-                "Delete Product",
-                self.show_delete
-            ),
-            (
-                "Product List",
-                self.show_product_list
-            )
+        tk.Label(
+            description_frame,
+            text="PROJECT OVERVIEW",
+            bg="#F8FAFC",
+            fg=MUTED,
+            font=("Arial", 10, "bold")
+        ).pack(
+            anchor="w",
+            pady=(0, 8)
+        )
+
+        description = (
+            "The system detects and decodes barcodes from product images, "
+            "then uses the decoded barcode to search for product information "
+            "stored in an SQLite database.\n\n"
+            "The application also supports adding, updating, deleting, "
+            "and viewing product information."
+        )
+
+        tk.Label(
+            description_frame,
+            text=description,
+            bg="#F8FAFC",
+            fg=TEXT,
+            font=("Arial", 10),
+            justify="left",
+            wraplength=720
+        ).pack(
+            anchor="w"
+        )
+
+        # =================================================
+        # GROUP MEMBERS
+        # =================================================
+
+        member_frame = tk.Frame(
+            card,
+            bg=WHITE
+        )
+
+        member_frame.pack(
+            pady=(5, 5)
+        )
+
+        tk.Label(
+            member_frame,
+            text="GROUP MEMBERS",
+            bg=WHITE,
+            fg=TEXT,
+            font=("Arial", 12, "bold")
+        ).pack(
+            pady=(0, 8)
+        )
+
+        members = [
+            "Nguyễn Quang Vinh",
+            "Huỳnh Tấn Hòa",
+            "Bùi Tấn Hợp",
+            "Đoàn Thành Đạt"
         ]
 
-        for text, command in buttons:
+        for index, member in enumerate(
+            members,
+            start=1
+        ):
 
-            tk.Button(
-                button_frame,
-                text=text,
-                width=30,
-                height=2,
-                font=("Arial", 12),
-                command=command
+            tk.Label(
+                member_frame,
+                text=f"{index}. {member}",
+                bg=WHITE,
+                fg=TEXT,
+                font=("Arial", 10),
+                anchor="w"
             ).pack(
-                pady=8
+                anchor="w",
+                pady=2
             )
 
 
@@ -371,15 +818,36 @@ class BarcodeApp(tk.Tk):
 
     def show_scan(self):
 
-        self.clear_content()
-        self.create_back_button()
-
-        self.create_title(
-            "SCAN PRODUCT"
+        page = self.create_page(
+            "Scan Product",
+            "Select a barcode image to identify a product."
         )
 
+        card = self.create_card(
+            page
+        )
+
+        # =================================================
+        # BUTTON FRAME
+        # =================================================
+
+        button_frame = tk.Frame(
+            card,
+            bg=WHITE
+        )
+
+        button_frame.pack(
+            fill="x",
+            pady=(0, 20)
+        )
+
+        # =================================================
+        # RESULT AREA
+        # =================================================
+
         result_frame = tk.Frame(
-            self.content
+            card,
+            bg=WHITE
         )
 
         result_frame.pack(
@@ -387,10 +855,72 @@ class BarcodeApp(tk.Tk):
             expand=True
         )
 
+        result_frame.grid_columnconfigure(
+            0,
+            weight=1
+        )
+
+        result_frame.grid_columnconfigure(
+            1,
+            weight=1
+        )
+
+        result_frame.grid_rowconfigure(
+            0,
+            weight=1
+        )
+
+        # =================================================
+        # LEFT - IMAGE
+        # =================================================
+
+        image_frame = tk.Frame(
+            result_frame,
+            bg="#F8FAFC",
+            highlightbackground=BORDER,
+            highlightthickness=1,
+            padx=15,
+            pady=15
+        )
+
+        image_frame.grid(
+            row=0,
+            column=0,
+            sticky="nsew",
+            padx=(0, 15)
+        )
+
+        # =================================================
+        # RIGHT - PRODUCT INFORMATION
+        # =================================================
+
+        info_frame = tk.Frame(
+            result_frame,
+            bg="#F8FAFC",
+            highlightbackground=BORDER,
+            highlightthickness=1,
+            padx=30,
+            pady=30
+        )
+
+        info_frame.grid(
+            row=0,
+            column=1,
+            sticky="nsew",
+            padx=(15, 0)
+        )
+
+        # =================================================
+        # SELECT IMAGE
+        # =================================================
+
         def select_image():
 
-            # Xóa kết quả cũ
-            for widget in result_frame.winfo_children():
+            # Clear old content
+            for widget in image_frame.winfo_children():
+                widget.destroy()
+
+            for widget in info_frame.winfo_children():
                 widget.destroy()
 
             image_path = filedialog.askopenfilename(
@@ -417,7 +947,9 @@ class BarcodeApp(tk.Tk):
 
             self.show_cv_image(
                 image,
-                result_frame
+                image_frame,
+                max_width=420,
+                max_height=420
             )
 
             if error:
@@ -429,19 +961,46 @@ class BarcodeApp(tk.Tk):
 
                 return
 
-            # Hiện barcode
+            # =================================================
+            # BARCODE INFORMATION
+            # =================================================
+
             tk.Label(
-                result_frame,
-                text=(
-                    f"Type: {barcode_type}\n"
-                    f"Barcode: {barcode}"
-                ),
-                font=("Arial", 12, "bold")
+                info_frame,
+                text="BARCODE INFORMATION",
+                bg="#F8FAFC",
+                fg=MUTED,
+                font=("Arial", 10, "bold")
             ).pack(
-                pady=10
+                anchor="w"
             )
 
-            # Tra database
+            tk.Label(
+                info_frame,
+                text=barcode,
+                bg="#F8FAFC",
+                fg=PRIMARY,
+                font=("Arial", 18, "bold")
+            ).pack(
+                anchor="w",
+                pady=(8, 3)
+            )
+
+            tk.Label(
+                info_frame,
+                text=f"Type: {barcode_type}",
+                bg="#F8FAFC",
+                fg=MUTED,
+                font=("Arial", 10)
+            ).pack(
+                anchor="w",
+                pady=(0, 25)
+            )
+
+            # =================================================
+            # DATABASE LOOKUP
+            # =================================================
+
             product = get_product_by_barcode(
                 barcode
             )
@@ -449,39 +1008,93 @@ class BarcodeApp(tk.Tk):
             if product is None:
 
                 tk.Label(
-                    result_frame,
+                    info_frame,
                     text="PRODUCT NOT FOUND",
-                    font=("Arial", 16, "bold")
+                    bg="#F8FAFC",
+                    fg=DANGER,
+                    font=("Arial", 17, "bold")
                 ).pack(
-                    pady=10
+                    anchor="w",
+                    pady=20
                 )
 
                 return
 
-            info = (
-                f"Name: {product['name']}\n"
-                f"Category: {product['category']}\n"
-                f"Price: {product['price']} VND\n"
-                f"Expiry date: {product['expiry_date']}"
-            )
+            # =================================================
+            # PRODUCT INFORMATION
+            # =================================================
 
             tk.Label(
-                result_frame,
-                text=info,
-                font=("Arial", 13),
-                justify="left"
+                info_frame,
+                text="PRODUCT INFORMATION",
+                bg="#F8FAFC",
+                fg=MUTED,
+                font=("Arial", 10, "bold")
             ).pack(
-                pady=10
+                anchor="w",
+                pady=(0, 15)
             )
 
-        tk.Button(
-            self.content,
-            text="Select Barcode Image",
-            width=25,
-            height=2,
-            command=select_image
+            product_info = [
+                (
+                    "Product name",
+                    product["name"]
+                ),
+                (
+                    "Category",
+                    product["category"]
+                ),
+                (
+                    "Price",
+                    f"{product['price']:,} VND"
+                ),
+                (
+                    "Expiry date",
+                    product["expiry_date"]
+                )
+            ]
+
+            for label_text, value in product_info:
+
+                row = tk.Frame(
+                    info_frame,
+                    bg="#F8FAFC"
+                )
+
+                row.pack(
+                    fill="x",
+                    pady=7
+                )
+
+                tk.Label(
+                    row,
+                    text=f"{label_text}:",
+                    bg="#F8FAFC",
+                    fg=MUTED,
+                    width=14,
+                    anchor="w",
+                    font=("Arial", 10)
+                ).pack(
+                    side="left"
+                )
+
+                tk.Label(
+                    row,
+                    text=value,
+                    bg="#F8FAFC",
+                    fg=TEXT,
+                    anchor="w",
+                    font=("Arial", 11, "bold")
+                ).pack(
+                    side="left"
+                )
+
+        self.create_primary_button(
+            button_frame,
+            "Select Barcode Image",
+            select_image
         ).pack(
-            pady=10
+            anchor="w"
         )
 
 
@@ -491,11 +1104,16 @@ class BarcodeApp(tk.Tk):
 
     def show_add(self):
 
-        self.clear_content()
-        self.create_back_button()
+        page = self.create_page(
+            "Add Product",
+            (
+                "Scan the barcode first, then "
+                "enter the product information."
+            )
+        )
 
-        self.create_title(
-            "ADD PRODUCT"
+        card = self.create_card(
+            page
         )
 
         barcode_var = tk.StringVar()
@@ -504,9 +1122,9 @@ class BarcodeApp(tk.Tk):
         price_var = tk.StringVar()
         expiry_var = tk.StringVar()
 
-        # -------------------------------------------------
-        # CHỌN ẢNH BARCODE
-        # -------------------------------------------------
+        # =================================================
+        # SELECT BARCODE IMAGE
+        # =================================================
 
         def select_image():
 
@@ -523,10 +1141,14 @@ class BarcodeApp(tk.Tk):
             if not image_path:
                 return
 
-            barcode, _, _, error = \
-                process_barcode_image(
-                    image_path
-                )
+            (
+                barcode,
+                _,
+                _,
+                error
+            ) = process_barcode_image(
+                image_path
+            )
 
             if error:
 
@@ -537,13 +1159,11 @@ class BarcodeApp(tk.Tk):
 
                 return
 
-            # Kiểm tra barcode đã tồn tại chưa
-            existing_product = \
-                get_product_by_barcode(
-                    barcode
-                )
+            existing = get_product_by_barcode(
+                barcode
+            )
 
-            if existing_product is not None:
+            if existing is not None:
 
                 messagebox.showwarning(
                     "Product Exists",
@@ -564,34 +1184,31 @@ class BarcodeApp(tk.Tk):
                 f"Barcode: {barcode}"
             )
 
-
-        tk.Button(
-            self.content,
-            text="Select Barcode Image",
-            width=25,
-            command=select_image
+        self.create_primary_button(
+            card,
+            "Scan Barcode Image",
+            select_image
         ).pack(
-            pady=10
+            pady=(0, 20)
         )
 
-        # -------------------------------------------------
-        # FORM NHẬP SẢN PHẨM
-        # -------------------------------------------------
+        # =================================================
+        # FORM
+        # =================================================
 
         form = tk.Frame(
-            self.content
+            card,
+            bg=WHITE
         )
 
-        form.pack(
-            pady=20
-        )
+        form.pack()
 
         self.create_form_row(
             form,
             "Barcode",
             barcode_var,
             0,
-            readonly=True
+            True
         )
 
         self.create_form_row(
@@ -622,9 +1239,9 @@ class BarcodeApp(tk.Tk):
             4
         )
 
-        # -------------------------------------------------
-        # CONFIRM ADD
-        # -------------------------------------------------
+        # =================================================
+        # ADD PRODUCT
+        # =================================================
 
         def confirm_add():
 
@@ -638,10 +1255,7 @@ class BarcodeApp(tk.Tk):
 
                 messagebox.showwarning(
                     "Missing Barcode",
-                    (
-                        "Please select a barcode "
-                        "image first."
-                    )
+                    "Please scan a barcode first."
                 )
 
                 return
@@ -655,10 +1269,7 @@ class BarcodeApp(tk.Tk):
 
                 messagebox.showwarning(
                     "Missing Information",
-                    (
-                        "Please enter all "
-                        "product information."
-                    )
+                    "Please fill in all fields."
                 )
 
                 return
@@ -693,7 +1304,7 @@ class BarcodeApp(tk.Tk):
                     "Product added successfully."
                 )
 
-                self.show_home()
+                self.show_product_list()
 
             else:
 
@@ -702,14 +1313,12 @@ class BarcodeApp(tk.Tk):
                     "Product could not be added."
                 )
 
-        tk.Button(
-            self.content,
-            text="Confirm Add",
-            width=20,
-            height=2,
-            command=confirm_add
+        self.create_primary_button(
+            card,
+            "Confirm Add",
+            confirm_add
         ).pack(
-            pady=15
+            pady=25
         )
 
 
@@ -719,11 +1328,16 @@ class BarcodeApp(tk.Tk):
 
     def show_update(self):
 
-        self.clear_content()
-        self.create_back_button()
+        page = self.create_page(
+            "Update Product",
+            (
+                "Scan an existing product barcode "
+                "and edit its information."
+            )
+        )
 
-        self.create_title(
-            "UPDATE PRODUCT"
+        card = self.create_card(
+            page
         )
 
         barcode_var = tk.StringVar()
@@ -732,20 +1346,101 @@ class BarcodeApp(tk.Tk):
         price_var = tk.StringVar()
         expiry_var = tk.StringVar()
 
-        form = tk.Frame(
-            self.content
+        # =================================================
+        # SELECT BARCODE
+        # =================================================
+
+        def select_image():
+
+            image_path = filedialog.askopenfilename(
+                title="Select barcode image",
+                filetypes=[
+                    (
+                        "Image files",
+                        "*.png *.jpg *.jpeg *.bmp"
+                    )
+                ]
+            )
+
+            if not image_path:
+                return
+
+            (
+                barcode,
+                _,
+                _,
+                error
+            ) = process_barcode_image(
+                image_path
+            )
+
+            if error:
+
+                messagebox.showerror(
+                    "Barcode Error",
+                    error
+                )
+
+                return
+
+            product = get_product_by_barcode(
+                barcode
+            )
+
+            if product is None:
+
+                messagebox.showerror(
+                    "Not Found",
+                    "Product does not exist."
+                )
+
+                return
+
+            barcode_var.set(
+                product["barcode"]
+            )
+
+            name_var.set(
+                product["name"]
+            )
+
+            category_var.set(
+                product["category"]
+            )
+
+            price_var.set(
+                product["price"]
+            )
+
+            expiry_var.set(
+                product["expiry_date"]
+            )
+
+        self.create_primary_button(
+            card,
+            "Scan Product Barcode",
+            select_image
+        ).pack(
+            pady=(0, 20)
         )
 
-        form.pack(
-            pady=20
+        # =================================================
+        # FORM
+        # =================================================
+
+        form = tk.Frame(
+            card,
+            bg=WHITE
         )
+
+        form.pack()
 
         self.create_form_row(
             form,
             "Barcode",
             barcode_var,
             0,
-            readonly=True
+            True
         )
 
         self.create_form_row(
@@ -776,85 +1471,9 @@ class BarcodeApp(tk.Tk):
             4
         )
 
-        # -------------------------------------------------
-        # CHỌN BARCODE ĐỂ LOAD PRODUCT
-        # -------------------------------------------------
-
-        def select_image():
-
-            image_path = filedialog.askopenfilename(
-                title="Select barcode image",
-                filetypes=[
-                    (
-                        "Image files",
-                        "*.png *.jpg *.jpeg *.bmp"
-                    )
-                ]
-            )
-
-            if not image_path:
-                return
-
-            barcode, _, _, error = \
-                process_barcode_image(
-                    image_path
-                )
-
-            if error:
-
-                messagebox.showerror(
-                    "Barcode Error",
-                    error
-                )
-
-                return
-
-            product = get_product_by_barcode(
-                barcode
-            )
-
-            if product is None:
-
-                messagebox.showerror(
-                    "Not Found",
-                    "Product does not exist."
-                )
-
-                return
-
-            # Điền dữ liệu hiện tại vào form
-            barcode_var.set(
-                product["barcode"]
-            )
-
-            name_var.set(
-                product["name"]
-            )
-
-            category_var.set(
-                product["category"]
-            )
-
-            price_var.set(
-                product["price"]
-            )
-
-            expiry_var.set(
-                product["expiry_date"]
-            )
-
-        tk.Button(
-            self.content,
-            text="Select Barcode Image",
-            width=25,
-            command=select_image
-        ).pack(
-            pady=10
-        )
-
-        # -------------------------------------------------
-        # CONFIRM UPDATE
-        # -------------------------------------------------
+        # =================================================
+        # UPDATE PRODUCT
+        # =================================================
 
         def confirm_update():
 
@@ -863,28 +1482,8 @@ class BarcodeApp(tk.Tk):
             if not barcode:
 
                 messagebox.showwarning(
-                    "Missing Barcode",
-                    (
-                        "Please select a barcode "
-                        "image first."
-                    )
-                )
-
-                return
-
-            name = name_var.get().strip()
-            category = category_var.get().strip()
-            expiry = expiry_var.get().strip()
-
-            if (
-                not name
-                or not category
-                or not expiry
-            ):
-
-                messagebox.showwarning(
-                    "Missing Information",
-                    "Please enter all information."
+                    "Missing Product",
+                    "Please scan a product first."
                 )
 
                 return
@@ -906,10 +1505,10 @@ class BarcodeApp(tk.Tk):
 
             success = update_product(
                 barcode,
-                name,
-                category,
+                name_var.get().strip(),
+                category_var.get().strip(),
                 price,
-                expiry
+                expiry_var.get().strip()
             )
 
             if success:
@@ -919,7 +1518,7 @@ class BarcodeApp(tk.Tk):
                     "Product updated successfully."
                 )
 
-                self.show_home()
+                self.show_product_list()
 
             else:
 
@@ -928,14 +1527,12 @@ class BarcodeApp(tk.Tk):
                     "Product update failed."
                 )
 
-        tk.Button(
-            self.content,
-            text="Confirm Update",
-            width=20,
-            height=2,
-            command=confirm_update
+        self.create_primary_button(
+            card,
+            "Confirm Update",
+            confirm_update
         ).pack(
-            pady=15
+            pady=25
         )
 
 
@@ -945,159 +1542,29 @@ class BarcodeApp(tk.Tk):
 
     def show_delete(self):
 
-        self.clear_content()
-        self.create_back_button()
-
-        self.create_title(
-            "DELETE PRODUCT"
+        page = self.create_page(
+            "Delete Product",
+            (
+                "Select a product from the list "
+                "and delete it."
+            )
         )
 
-        tk.Label(
-            self.content,
-            text=(
-                "Select the product that you "
-                "want to delete."
-            ),
-            font=("Arial", 12)
-        ).pack(
-            pady=(0, 10)
+        card = self.create_card(
+            page
         )
 
-        # -------------------------------------------------
-        # TABLE FRAME
-        # -------------------------------------------------
-
-        table_frame = tk.Frame(
-            self.content
+        tree = self.create_product_table(
+            card
         )
 
-        table_frame.pack(
-            fill="both",
-            expand=True,
-            pady=10
-        )
+        def refresh():
 
-        columns = (
-            "barcode",
-            "name",
-            "category",
-            "price",
-            "expiry"
-        )
+            self.load_products_to_tree(
+                tree
+            )
 
-        tree = ttk.Treeview(
-            table_frame,
-            columns=columns,
-            show="headings",
-            height=16,
-            selectmode="browse"
-        )
-
-        # Tên cột
-        tree.heading(
-            "barcode",
-            text="Barcode"
-        )
-
-        tree.heading(
-            "name",
-            text="Name"
-        )
-
-        tree.heading(
-            "category",
-            text="Category"
-        )
-
-        tree.heading(
-            "price",
-            text="Price"
-        )
-
-        tree.heading(
-            "expiry",
-            text="Expiry Date"
-        )
-
-        # Kích thước cột
-        tree.column(
-            "barcode",
-            width=150
-        )
-
-        tree.column(
-            "name",
-            width=260
-        )
-
-        tree.column(
-            "category",
-            width=150
-        )
-
-        tree.column(
-            "price",
-            width=110
-        )
-
-        tree.column(
-            "expiry",
-            width=130
-        )
-
-        # Scrollbar
-        scrollbar = ttk.Scrollbar(
-            table_frame,
-            orient="vertical",
-            command=tree.yview
-        )
-
-        tree.configure(
-            yscrollcommand=scrollbar.set
-        )
-
-        tree.pack(
-            side="left",
-            fill="both",
-            expand=True
-        )
-
-        scrollbar.pack(
-            side="right",
-            fill="y"
-        )
-
-        # -------------------------------------------------
-        # LOAD PRODUCTS
-        # -------------------------------------------------
-
-        def load_products():
-
-            # Xóa danh sách hiện tại
-            for item in tree.get_children():
-                tree.delete(item)
-
-            products = get_all_products()
-
-            for product in products:
-
-                tree.insert(
-                    "",
-                    "end",
-                    values=(
-                        product["barcode"],
-                        product["name"],
-                        product["category"],
-                        product["price"],
-                        product["expiry_date"]
-                    )
-                )
-
-        load_products()
-
-        # -------------------------------------------------
-        # CONFIRM DELETE
-        # -------------------------------------------------
+        refresh()
 
         def confirm_delete():
 
@@ -1106,20 +1573,15 @@ class BarcodeApp(tk.Tk):
             if not selected:
 
                 messagebox.showwarning(
-                    "No Product Selected",
-                    (
-                        "Please select a product "
-                        "first."
-                    )
+                    "No Selection",
+                    "Please select a product first."
                 )
 
                 return
 
-            item = tree.item(
+            values = tree.item(
                 selected[0]
-            )
-
-            values = item["values"]
+            )["values"]
 
             barcode = str(
                 values[0]
@@ -1132,10 +1594,9 @@ class BarcodeApp(tk.Tk):
             answer = messagebox.askyesno(
                 "Confirm Delete",
                 (
-                    "Are you sure you want "
-                    "to delete:\n\n"
+                    "Delete this product?\n\n"
                     f"{name}\n"
-                    f"Barcode: {barcode}"
+                    f"{barcode}"
                 )
             )
 
@@ -1153,24 +1614,22 @@ class BarcodeApp(tk.Tk):
                     "Product deleted successfully."
                 )
 
-                # Refresh table
-                load_products()
+                refresh()
 
             else:
 
                 messagebox.showerror(
                     "Error",
-                    "Product delete failed."
+                    "Delete failed."
                 )
 
-        tk.Button(
-            self.content,
-            text="Delete Selected Product",
-            width=25,
-            height=2,
-            command=confirm_delete
+        self.create_primary_button(
+            card,
+            "Delete Selected Product",
+            confirm_delete,
+            danger=True
         ).pack(
-            pady=15
+            pady=20
         )
 
 
@@ -1180,15 +1639,39 @@ class BarcodeApp(tk.Tk):
 
     def show_product_list(self):
 
-        self.clear_content()
-        self.create_back_button()
-
-        self.create_title(
-            "PRODUCT LIST"
+        page = self.create_page(
+            "Product List",
+            (
+                "All products currently stored "
+                "in the database."
+            )
         )
 
+        card = self.create_card(
+            page
+        )
+
+        tree = self.create_product_table(
+            card
+        )
+
+        self.load_products_to_tree(
+            tree
+        )
+
+
+    # =====================================================
+    # CREATE PRODUCT TABLE
+    # =====================================================
+
+    def create_product_table(
+        self,
+        parent
+    ):
+
         table_frame = tk.Frame(
-            self.content
+            parent,
+            bg=WHITE
         )
 
         table_frame.pack(
@@ -1208,7 +1691,7 @@ class BarcodeApp(tk.Tk):
             table_frame,
             columns=columns,
             show="headings",
-            height=18
+            selectmode="browse"
         )
 
         tree.heading(
@@ -1218,7 +1701,7 @@ class BarcodeApp(tk.Tk):
 
         tree.heading(
             "name",
-            text="Name"
+            text="Product Name"
         )
 
         tree.heading(
@@ -1238,7 +1721,8 @@ class BarcodeApp(tk.Tk):
 
         tree.column(
             "barcode",
-            width=150
+            width=150,
+            anchor="center"
         )
 
         tree.column(
@@ -1248,17 +1732,20 @@ class BarcodeApp(tk.Tk):
 
         tree.column(
             "category",
-            width=150
+            width=160,
+            anchor="center"
         )
 
         tree.column(
             "price",
-            width=110
+            width=110,
+            anchor="center"
         )
 
         tree.column(
             "expiry",
-            width=130
+            width=130,
+            anchor="center"
         )
 
         scrollbar = ttk.Scrollbar(
@@ -1282,6 +1769,25 @@ class BarcodeApp(tk.Tk):
             fill="y"
         )
 
+        return tree
+
+
+    # =====================================================
+    # LOAD PRODUCTS INTO TABLE
+    # =====================================================
+
+    def load_products_to_tree(
+        self,
+        tree
+    ):
+
+        # Clear current data
+        for item in tree.get_children():
+
+            tree.delete(
+                item
+            )
+
         products = get_all_products()
 
         for product in products:
@@ -1293,14 +1799,14 @@ class BarcodeApp(tk.Tk):
                     product["barcode"],
                     product["name"],
                     product["category"],
-                    product["price"],
+                    f"{product['price']:,}",
                     product["expiry_date"]
                 )
             )
 
 
 # =========================================================
-# PROGRAM ENTRY POINT
+# PROGRAM ENTRY
 # =========================================================
 
 if __name__ == "__main__":
